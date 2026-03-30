@@ -1,0 +1,300 @@
+@page "/"
+@using RasterToSvgConverter.Services
+@inject IImageProcessingService ImageProcessing
+@inject IValidationService Validation
+@inject IVectorizationService Vectorization
+@inject ISvgGenerationService SvgGeneration
+
+<PageTitle>Raster to SVG Converter</PageTitle>
+
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <!-- Header -->
+        <div style="text-align: center; margin-bottom: 2rem;">
+            <h1 style="color: #333; margin-bottom: 0.5rem;">Convert Raster to Vector</h1>
+            <p style="color: #666; font-size: 1.1rem;">
+                Transform your JPEG, PNG, or PDF images into editable SVG vectors
+            </p>
+        </div>
+
+        <!-- Upload Area -->
+        <div @ondrop="OnFileDrop"
+             @ondragover="OnDragOver"
+             @ondragleave="OnDragLeave"
+             style="@($"border: 3px dashed {(isDragging ? "#667eea" : "#ccc")}; " +
+                     "border-radius: 8px; padding: 3rem; text-align: center; " +
+                     "background-color: #f9f9f9; cursor: pointer; transition: all 0.3s; " +
+                     "margin-bottom: 2rem;")"
+             class="@(isDragging ? " shadow" : "")">
+            
+            @if (selectedFile == null && !isConverting)
+            {
+                <div style="color: #667eea;">
+                    <div style="font-size: 3rem; margin-bottom: 1rem;">📁</div>
+                    <h3 style="margin-bottom: 0.5rem;">Drag and drop your image</h3>
+                    <p style="color: #999; margin-bottom: 1rem;">
+                        or click to browse for JPEG, PNG, or PDF files
+                    </p>
+                    <p style="font-size: 0.9rem; color: #aaa;">
+                        Maximum file size: 50 MB
+                    </p>
+                </div>
+                <InputFile OnChange="OnFileSelected" accept=".jpg,.jpeg,.png,.pdf" style="display: none;" @ref="fileInput" />
+                <button class="btn btn-primary" style="margin-top: 1rem;" @onclick="() => fileInput?.Click()">
+                    Choose File
+                </button>
+            }
+            else if (isConverting)
+            {
+                <div style="color: #667eea;">
+                    <div style="margin-bottom: 1rem;">
+                        <div class="spinner-border" role="status">
+                            <span class="visually-hidden">Converting...</span>
+                        </div>
+                    </div>
+                    <p><strong>Converting your image to SVG...</strong></p>
+                    <p style="color: #999; font-size: 0.9rem;">This may take a moment depending on image size and complexity.</p>
+                </div>
+            }
+            else if (selectedFile != null && !showWarnings && !isConverting)
+            {
+                <div style="color: #333;">
+                    <div style="font-size: 2rem; margin-bottom: 1rem;">✓</div>
+                    <p style="margin-bottom: 0.5rem;"><strong>File selected: @selectedFile.Name</strong></p>
+                    <p style="color: #666; font-size: 0.9rem; margin-bottom: 1rem;">
+                        @(selectedFile.Size / 1024) KB
+                    </p>
+                    <button class="btn btn-secondary btn-sm" @onclick="ResetUpload">
+                        Change File
+                    </button>
+                </div>
+            }
+        </div>
+
+        <!-- Validation Warnings -->
+        @if (showWarnings && validationResult != null && validationResult.Warnings.Count > 0)
+        {
+            <div style="margin-bottom: 2rem;">
+                <h4 style="color: #ff9800; margin-bottom: 1rem;">⚠️ Conversion Warnings</h4>
+                
+                @foreach (var warning in validationResult.Warnings)
+                {
+                    <div class="alert alert-warning" style="margin-bottom: 1rem;">
+                        <h5 style="margin-top: 0;">@warning.Title</h5>
+                        <p style="margin-bottom: 0;">@warning.Message</p>
+                    </div>
+                }
+
+                <div class="alert alert-info" style="background-color: #e3f2fd; border-color: #2196f3; color: #1565c0;">
+                    <p style="margin-bottom: 0;">
+                        <strong>Note:</strong> You can proceed with conversion, but you may want to review the results carefully. 
+                        Manual cleanup in a vector editor like Adobe Illustrator or Inkscape is recommended.
+                    </p>
+                </div>
+
+                <div style="display: flex; gap: 1rem;">
+                    <button class="btn btn-primary" @onclick="ProceedWithConversion" disabled="@isConverting">
+                        Proceed with Conversion
+                    </button>
+                    <button class="btn btn-outline-secondary" @onclick="ResetUpload" disabled="@isConverting">
+                        Cancel
+                    </button>
+                </div>
+            </div>
+        }
+
+        <!-- Validation Error -->
+        @if (validationResult != null && !validationResult.IsValid && !showWarnings)
+        {
+            <div class="alert alert-danger" style="margin-bottom: 2rem;">
+                <h4 style="margin-top: 0;">❌ Conversion Failed</h4>
+                <p style="margin-bottom: 0;">@validationResult.ErrorMessage</p>
+            </div>
+
+            <button class="btn btn-outline-secondary" @onclick="ResetUpload">
+                Try Different File
+            </button>
+        }
+
+        <!-- Conversion Controls -->
+        @if (selectedFile != null && !showWarnings && validationResult?.IsValid != false && !isConverting && convertedSvg == null)
+        {
+            <div style="display: flex; gap: 1rem;">
+                <button class="btn btn-success btn-lg" @onclick="StartConversion">
+                    Convert to SVG
+                </button>
+                <button class="btn btn-outline-secondary" @onclick="ResetUpload">
+                    Cancel
+                </button>
+            </div>
+        }
+
+        <!-- Success Result -->
+        @if (convertedSvg != null)
+        {
+            <div class="alert alert-success" style="margin-bottom: 2rem;">
+                <h4 style="margin-top: 0;">✅ Conversion Successful!</h4>
+                <p>Your image has been converted to SVG format and is ready to download.</p>
+            </div>
+
+            <div style="margin-bottom: 2rem;">
+                <h5>Preview & Download</h5>
+                <div style="border: 1px solid #ddd; border-radius: 4px; padding: 1rem; margin-bottom: 1rem; background-color: white;">
+                    <iframe srcdoc="@convertedSvg" 
+                            style="width: 100%; height: 300px; border: none; border-radius: 4px;" 
+                            title="SVG Preview">
+                    </iframe>
+                </div>
+
+                <div style="display: flex; gap: 1rem;">
+                    <button class="btn btn-primary" @onclick="DownloadSvg">
+                        📥 Download SVG
+                    </button>
+                    <button class="btn btn-secondary" @onclick="DownloadSvgCode">
+                        📋 Copy SVG Code
+                    </button>
+                    <button class="btn btn-outline-secondary" @onclick="ResetUpload">
+                        Convert Another Image
+                    </button>
+                </div>
+            </div>
+
+            <div class="alert alert-info" style="background-color: #f0f7ff; border-color: #2196f3;">
+                <h5 style="margin-top: 0; color: #1565c0;">💡 Next Steps</h5>
+                <ol style="margin-bottom: 0; color: #333;">
+                    <li>Open the downloaded SVG in your vector editor (Adobe Illustrator, Inkscape, etc.)</li>
+                    <li>Review the shapes and paths for accuracy</li>
+                    <li>Adjust colors, strokes, and fills as needed</li>
+                    <li>Refine paths and remove any unwanted artifacts</li>
+                    <li>Save your final vector file for manufacturing</li>
+                </ol>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    private InputFile? fileInput;
+    private IBrowserFile? selectedFile;
+    private ValidationResult? validationResult;
+    private bool isDragging = false;
+    private bool showWarnings = false;
+    private bool isConverting = false;
+    private string? convertedSvg;
+    private ProcessedImage? processedImage;
+
+    private async Task OnFileSelected(InputFileChangeEventArgs e)
+    {
+        selectedFile = e.File;
+        showWarnings = false;
+        convertedSvg = null;
+        validationResult = null;
+
+        // Validate immediately
+        using var stream = selectedFile.OpenReadStream(maxAllowedSize: 50 * 1024 * 1024);
+        validationResult = await Validation.ValidateImageAsync(stream, selectedFile.Name);
+
+        if (!validationResult.IsValid)
+        {
+            selectedFile = null;
+            return;
+        }
+
+        if (validationResult.Warnings.Count > 0)
+        {
+            showWarnings = true;
+        }
+    }
+
+    private void OnFileDrop(DragEventArgs e)
+    {
+        isDragging = false;
+    }
+
+    private void OnDragOver(DragEventArgs e)
+    {
+        isDragging = true;
+    }
+
+    private void OnDragLeave(DragEventArgs e)
+    {
+        isDragging = false;
+    }
+
+    private void ResetUpload()
+    {
+        selectedFile = null;
+        validationResult = null;
+        showWarnings = false;
+        convertedSvg = null;
+        processedImage = null;
+        isConverting = false;
+        fileInput?.Clear();
+    }
+
+    private async Task ProceedWithConversion()
+    {
+        showWarnings = false;
+        await StartConversion();
+    }
+
+    private async Task StartConversion()
+    {
+        if (selectedFile == null)
+            return;
+
+        isConverting = true;
+
+        try
+        {
+            // Process image
+            using var stream = selectedFile.OpenReadStream(maxAllowedSize: 50 * 1024 * 1024);
+            processedImage = await ImageProcessing.ProcessImageAsync(stream, selectedFile.Name);
+
+            // Vectorize
+            var paths = await Vectorization.VectorizeImageAsync(processedImage);
+
+            // Generate SVG
+            convertedSvg = SvgGeneration.GenerateSvg(
+                paths,
+                processedImage.Width,
+                processedImage.Height,
+                processedImage.DominantColors
+            );
+        }
+        catch (Exception ex)
+        {
+            validationResult = new ValidationResult
+            {
+                IsValid = false,
+                ErrorMessage = $"Conversion failed: {ex.Message}"
+            };
+        }
+        finally
+        {
+            isConverting = false;
+        }
+    }
+
+    private async Task DownloadSvg()
+    {
+        if (string.IsNullOrEmpty(convertedSvg) || selectedFile == null)
+            return;
+
+        var fileName = Path.GetFileNameWithoutExtension(selectedFile.Name) + ".svg";
+        var bytes = System.Text.Encoding.UTF8.GetBytes(convertedSvg);
+
+        // Trigger file download via JavaScript
+        await JS.InvokeVoidAsync("downloadFile", fileName, "image/svg+xml;charset=utf-8", Convert.ToBase64String(bytes));
+    }
+
+    private async Task DownloadSvgCode()
+    {
+        if (string.IsNullOrEmpty(convertedSvg))
+            return;
+
+        // Copy to clipboard via JavaScript
+        await JS.InvokeVoidAsync("navigator.clipboard.writeText", convertedSvg);
+        // Could show a toast notification here
+    }
+}

@@ -1,0 +1,33 @@
+@inherits LayoutComponentBase
+
+<div class="page" style="display: flex; flex-direction: column; min-height: 100vh;">
+    <nav class="navbar navbar-expand-sm navbar-toggleable-sm ng-white border-bottom box-shadow mb-3" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); padding: 1rem 2rem;">
+        <div class="container-fluid" style="color: white;">
+            <a class="navbar-brand" href="" style="font-size: 1.5rem; font-weight: bold; color: white;">
+                🎨 Raster to SVG Converter
+            </a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+        </div>
+    </nav>
+
+    <main style="flex: 1; padding: 2rem; background-color: #f8f9fa;">
+        <div class="container-lg">
+            @Body
+        </div>
+    </main>
+
+    <footer style="background-color: #f8f9fa; border-top: 1px solid #dee2e6; padding: 2rem; text-align: center; color: #6c757d; margin-top: auto;">
+        <p style="margin: 0;">
+            <strong>Raster to SVG Converter</strong> • Converts JPEG, PNG, and PDF images to editable SVG vectors
+        </p>
+        <p style="margin: 0.5rem 0 0 0; font-size: 0.9rem;">
+            For graphic designers • Best for logos, icons, and simple illustrations
+        </p>
+    </footer>
+</div>
+
+@code {
+    
+}
